@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 200" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <rect width="960" height="200" rx="16" fill="#111113"/>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#ff4d47"/>
+    </marker>
+  </defs>
+  <g fill="#1d1d23" stroke="#3a3a44" stroke-width="1.5">
+    <rect x="20" y="50" width="160" height="100" rx="12"/>
+    <rect x="207" y="50" width="160" height="100" rx="12"/>
+    <rect x="394" y="50" width="160" height="100" rx="12"/>
+    <rect x="581" y="50" width="160" height="100" rx="12"/>
+    <rect x="768" y="50" width="172" height="100" rx="12" stroke="#ff4d47"/>
+  </g>
+  <g stroke="#ff4d47" stroke-width="2" marker-end="url(#a)">
+    <line x1="182" y1="100" x2="204" y2="100"/>
+    <line x1="369" y1="100" x2="391" y2="100"/>
+    <line x1="556" y1="100" x2="578" y2="100"/>
+    <line x1="743" y1="100" x2="765" y2="100"/>
+  </g>
+  <g fill="#f4f4f6" font-size="15" font-weight="700" text-anchor="middle">
+    <text x="100" y="88">1. Learn style</text>
+    <text x="287" y="88">2. Scan video</text>
+    <text x="474" y="88">3. Score frames</text>
+    <text x="661" y="88">4. Pick diverse</text>
+    <text x="854" y="88">5. Export</text>
+  </g>
+  <g fill="#9a9aa3" font-size="12" text-anchor="middle">
+    <text x="100" y="110">from your images in</text>
+    <text x="100" y="126">/references</text>
+    <text x="287" y="110">keyframes via ffmpeg,</text>
+    <text x="287" y="126">scored on many threads</text>
+    <text x="474" y="110">faces, eyes, sharpness,</text>
+    <text x="474" y="126">light, color, style match</text>
+    <text x="661" y="110">best score, penalise</text>
+    <text x="661" y="126">near-duplicates</text>
+    <text x="854" y="110">sharpest nearby frame,</text>
+    <text x="854" y="126">1280×720 JPG</text>
+  </g>
+</svg>
