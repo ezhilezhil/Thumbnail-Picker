@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thumbnail Picker</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --text: #18181b; --muted: #6b6b73;
+    --line: #e4e4e0; --accent: #e5322d; --accent-soft: #fde8e7; --good: #16a34a;
+    --shadow: 0 1px 2px rgba(0,0,0,.05), 0 8px 24px rgba(0,0,0,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --panel: #1b1b1f; --text: #f1f1f3; --muted: #9a9aa3;
+      --line: #2c2c32; --accent: #ff4d47; --accent-soft: #3a1a19; --good: #4ade80;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+  .logo {
+    width: 38px; height: 38px; border-radius: 10px; background: var(--accent);
+    display: grid; place-items: center; flex: none;
+  }
+  .logo svg { width: 18px; height: 18px; fill: #fff; margin-left: 2px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .badge {
+    margin-left: auto; font-size: 12px; color: var(--muted); border: 1px solid var(--line);
+    padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  }
+
+  /* Upload + progress live in a centred column */
+  #upload-view, #progress-view { max-width: 680px; margin: 48px auto 0; }
+
+  /* Upload */
+  .drop {
+    display: block;
+    background: var(--panel); border: 2px dashed var(--line); border-radius: 16px;
+    padding: 56px 24px; text-align: center; cursor: pointer; transition: .15s;
+    box-shadow: var(--shadow);
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop .icon {
+    width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 14px;
+    background: var(--accent-soft); display: grid; place-items: center;
+  }
+  .drop .icon svg { width: 26px; height: 26px; stroke: var(--accent); fill: none; stroke-width: 2; }
+  .drop h2 { margin: 0 0 6px; font-size: 18px; }
+  .drop p { margin: 0; color: var(--muted); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 10px;
+    background: var(--accent); color: #fff; font: inherit; font-weight: 600;
+    padding: 10px 18px; cursor: pointer; text-decoration: none;
+  }
+  .btn:hover { filter: brightness(1.07); }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .btn.small { padding: 7px 12px; font-size: 13px; }
+  .drop .btn { margin-top: 20px; }
+  .options {
+    margin-top: 16px; color: var(--muted); font-size: 13px;
+    display: flex; justify-content: center; align-items: center; gap: 8px;
+  }
+  .options select {
+    font: inherit; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px;
+  }
+
+  /* ---- Full-screen processing animation ---- */
+  .proc {
+    position: fixed; inset: 0; z-index: 20; overflow: hidden; color: #f4f4f6;
+    background: radial-gradient(ellipse at 50% 40%, #1d1220 0%, #0b0b10 70%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: opacity .5s ease;
+  }
+  .proc.leaving { opacity: 0; pointer-events: none; }
+  .aurora span {
+    position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%;
+    filter: blur(80px); opacity: .45; mix-blend-mode: screen;
+    animation: drift 18s ease-in-out infinite alternate;
+  }
+  .aurora span:nth-child(1) { background: #ff3b30; top: -25vmax; left: -15vmax; }
+  .aurora span:nth-child(2) { background: #7c3aed; bottom: -30vmax; right: -20vmax; animation-duration: 22s; }
+  .aurora span:nth-child(3) { background: #f59e0b; top: 30%; left: 40%; width: 35vmax; height: 35vmax;
+                              opacity: .25; animation-duration: 14s; }
+  @keyframes drift {
+    0% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(8vmax, 5vmax) scale(1.15); }
+    100% { transform: translate(-6vmax, 8vmax) scale(.95); }
+  }
+  .grid-bg {
+    position: absolute; inset: -50% -50% 0; transform: perspective(500px) rotateX(60deg);
+    background-image: linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px);
+    background-size: 60px 60px; animation: gridmove 3s linear infinite;
+    mask-image: linear-gradient(to top, #000 10%, transparent 60%);
+    -webkit-mask-image: linear-gradient(to top, #000 10%, transparent 60%);
+  }
+  @keyframes gridmove { to { background-position: 0 60px; } }
+  .scanline {
+    position: absolute; left: 0; right: 0; height: 120px; top: -120px;
+    background: linear-gradient(to bottom, transparent, rgba(255,77,71,.12), transparent);
+    animation: scan 4s cubic-bezier(.45,0,.55,1) infinite;
+  }
+  @keyframes scan { to { top: 100%; } }
+
+  .proc-inner { position: relative; text-align: center; padding: 0 16px; max-width: 100%; }
+  .ring-wrap { position: relative; width: 220px; height: 220px; margin: 0 auto 22px; }
+  .ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 7; }
+  .ring-track { stroke: rgba(255,255,255,.09); }
+  .ring-bar {
+    stroke: url(#ringGrad); stroke-linecap: round;
+    stroke-dasharray: 327; stroke-dashoffset: 327; transition: stroke-dashoffset .5s ease;
+    filter: drop-shadow(0 0 8px rgba(255,77,71,.7));
+  }
+  .ring-center { position: absolute; inset: 0; display: grid; place-content: center; }
+  .ring-pct { font-size: 46px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .ring-sub { font-size: 13px; color: rgba(255,255,255,.6); min-height: 18px; }
+  .orbit { position: absolute; inset: -14px; animation: spin 6s linear infinite; }
+  .orbit i {
+    position: absolute; width: 9px; height: 9px; border-radius: 50%; background: #ff4d47;
+    box-shadow: 0 0 12px #ff4d47; top: 50%; left: -4px;
+  }
+  .orbit i:nth-child(2) { left: auto; right: -4px; background: #a78bfa; box-shadow: 0 0 12px #a78bfa; }
+  .orbit i:nth-child(3) { top: -4px; left: 50%; background: #fbbf24; box-shadow: 0 0 12px #fbbf24; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .proc-name {
+    font-weight: 700; font-size: 18px; max-width: 560px; margin: 0 auto;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .proc-stage { color: rgba(255,255,255,.7); margin-top: 4px; min-height: 22px; font-variant-numeric: tabular-nums; }
+  .steps {
+    list-style: none; display: flex; justify-content: center; flex-wrap: wrap; gap: 8px;
+    padding: 0; margin: 22px 0 0;
+  }
+  .steps li {
+    font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 99px;
+    border: 1px solid rgba(255,255,255,.14); color: rgba(255,255,255,.45); transition: .3s;
+  }
+  .steps li.active {
+    color: #fff; border-color: #ff4d47; background: rgba(255,77,71,.18);
+    box-shadow: 0 0 18px rgba(255,77,71,.35); animation: pulse 1.6s ease-in-out infinite;
+  }
+  .steps li.done { color: rgba(255,255,255,.8); border-color: rgba(74,222,128,.5); }
+  .steps li.done::before { content: "✓ "; color: #4ade80; }
+  @keyframes pulse { 50% { box-shadow: 0 0 4px rgba(255,77,71,.2); } }
+
+  /* Film strip of real frames from the video, drifting across the bottom */
+  .film {
+    position: absolute; left: 0; right: 0; bottom: 5vh; height: 132px; overflow: hidden;
+    mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  }
+  .film-track {
+    display: flex; gap: 10px; width: max-content; height: 100%;
+    padding: 14px 10px; background: rgba(0,0,0,.55);
+    border-top: 6px dotted rgba(255,255,255,.18); border-bottom: 6px dotted rgba(255,255,255,.18);
+    animation: marquee 40s linear infinite;
+  }
+  @keyframes marquee { to { transform: translateX(-50%); } }
+  .slot {
+    position: relative; width: 168px; height: 94px; flex: none; border-radius: 6px; overflow: hidden;
+    background: linear-gradient(100deg, #1a1a22 30%, #2a2a35 50%, #1a1a22 70%);
+    background-size: 300% 100%; animation: shimmer 1.6s linear infinite;
+  }
+  @keyframes shimmer { to { background-position: -150% 0; } }
+  .slot img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .4s; }
+  .slot img.on { opacity: 1; }
+  .slot.fresh { animation: flash .8s ease; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 3px #ff4d47, 0 0 24px #ff4d47; } 100% { box-shadow: none; } }
+  .slot b {
+    position: absolute; right: 4px; bottom: 4px; font-size: 10px; font-weight: 600;
+    background: rgba(0,0,0,.7); padding: 1px 5px; border-radius: 3px;
+  }
+
+  /* Results animate in */
+  .card.reveal { animation: rise .6s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(24px) scale(.97); } }
+
+  @media (max-width: 520px) {
+    .ring-wrap { width: 170px; height: 170px; }
+    .ring-pct { font-size: 36px; }
+    .film { height: 100px; }
+    .slot { width: 120px; height: 66px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .proc *, .card.reveal { animation: none !important; }
+  }
+
+  /* Results */
+  .results-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 20px;
+  }
+  .results-head > div { min-width: 0; }
+  .results-head h2 { margin: 0; font-size: 18px; }
+  .results-head p {
+    margin: 2px 0 0; color: var(--muted); font-size: 13px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  /* Best pick: big featured card (image left, details right) */
+  .featured { margin-bottom: 20px; }
+  .featured .card { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .featured .body { padding: 22px 24px; justify-content: center; gap: 16px; }
+  .featured .score-num { font-size: 34px; }
+  .featured .parts { display: grid; }
+
+  /* Other picks: equal columns, equal heights */
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid .body { padding: 12px 14px 14px; gap: 10px; }
+  .grid .score-num { font-size: 18px; }
+  .grid .chips { min-height: 52px; align-content: flex-start; }
+  .grid .chip:nth-child(n+4) { display: none; }   /* keep small cards tidy: max 3 tags */
+
+  .card {
+    background: var(--panel); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; min-width: 0;
+  }
+  .card.best { outline: 2px solid var(--accent); }
+  .section-label {
+    font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); margin: 0 0 10px;
+  }
+  .thumb { position: relative; aspect-ratio: 16/9; background: #000; cursor: zoom-in; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .rank {
+    position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,.72); color: #fff;
+    font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+  }
+  .card.best .rank { background: var(--accent); }
+  .time {
+    position: absolute; bottom: 10px; right: 10px; background: rgba(0,0,0,.8); color: #fff;
+    font-size: 12px; font-weight: 600; padding: 2px 6px; border-radius: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+  .score-row { display: flex; align-items: center; gap: 10px; }
+  .score-num { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .score-num small { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .score-bar { flex: 1; height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .score-bar > div { height: 100%; background: var(--good); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font-size: 12px; padding: 2px 9px; border-radius: 99px;
+    background: var(--bg); border: 1px solid var(--line); color: var(--muted);
+  }
+  .parts {
+    display: none; grid-template-columns: 96px 1fr 32px; align-items: center;
+    gap: 6px 10px; font-size: 13px; color: var(--muted);
+  }
+  .parts .mini { height: 4px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .parts .mini > div { height: 100%; background: var(--muted); }
+  .parts .val { text-align: right; font-variant-numeric: tabular-nums; }
+  .actions { margin-top: auto; display: flex; gap: 8px; }
+  .grid .actions .btn { width: 100%; justify-content: center; }
+
+  @media (max-width: 1000px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 760px) {
+    .featured .card { display: flex; }
+    .featured .body { padding: 16px; }
+    .featured .score-num { font-size: 26px; }
+  }
+
+  .error {
+    background: var(--accent-soft); color: var(--text); border: 1px solid var(--accent);
+    border-radius: 12px; padding: 16px 18px; margin-bottom: 18px;
+  }
+  .hidden { display: none !important; }
+
+  /* Lightbox */
+  .lightbox {
+    position: fixed; inset: 0; background: rgba(0,0,0,.88); display: grid; place-items: center;
+    padding: 16px; z-index: 10; cursor: zoom-out;
+  }
+  .lightbox img { max-width: 100%; max-height: 90vh; border-radius: 8px; }
+
+  @media (max-width: 520px) {
+    .wrap { padding-top: 20px; }
+    .badge { display: none; }
+    .grid { grid-template-columns: 1fr; }
+    .drop { padding: 40px 16px; }
+    #upload-view, #progress-view { margin-top: 24px; }
+    .results-head .btn { width: 100%; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><svg viewBox="0 0 10 12"><path d="M0 0l10 6-10 6z"/></svg></div>
+    <div>
+      <h1>Thumbnail Picker</h1>
+      <p>Upload a video and get the best frames for your YouTube thumbnail</p>
+    </div>
+    <span class="badge">Runs 100% offline</span>
+  </header>
+
+  <div id="error" class="error hidden"></div>
+
+  <!-- Step 1: upload -->
+  <section id="upload-view">
+    <label id="drop" class="drop" for="file">
+      <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg></div>
+      <h2>Drop your video here</h2>
+      <p>MP4, MOV, MKV, AVI or WEBM</p>
+      <span class="btn">Choose video</span>
+      <input id="file" type="file" accept="video/*,.mkv" hidden>
+    </label>
+    <div class="options">
+      Suggestions:
+      <select id="count">
+        <option>3</option><option selected>5</option><option>8</option><option>10</option>
+      </select>
+    </div>
+  </section>
+
+
+  <!-- Step 3: results -->
+  <section id="results-view" class="hidden">
+    <div class="results-head">
+      <div>
+        <h2>Top picks for your thumbnail</h2>
+        <p id="r-meta"></p>
+      </div>
+      <button id="again" class="btn ghost">Analyze another video</button>
+    </div>
+    <div id="featured" class="featured"></div>
+    <p id="more-label" class="section-label">Other options</p>
+    <div id="grid" class="grid"></div>
+  </section>
+</div>
+
+<div id="lightbox" class="lightbox hidden"><img alt=""></div>
+
+<!-- Step 2: full-screen processing animation -->
+<div id="processing" class="proc hidden" aria-live="polite">
+  <div class="aurora"><span></span><span></span><span></span></div>
+  <div class="grid-bg"></div>
+  <div class="scanline"></div>
+  <div class="proc-inner">
+    <div class="ring-wrap">
+      <div class="orbit"><i></i><i></i><i></i></div>
+      <svg class="ring" viewBox="0 0 120 120">
+        <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#ff4d47"/><stop offset="1" stop-color="#fbbf24"/>
+        </linearGradient></defs>
+        <circle class="ring-track" cx="60" cy="60" r="52"/>
+        <circle id="ring-bar" class="ring-bar" cx="60" cy="60" r="52"/>
+      </svg>
+      <div class="ring-center">
+        <div id="p-pct" class="ring-pct">0%</div>
+        <div id="p-eta" class="ring-sub"></div>
+      </div>
+    </div>
+    <div id="p-name" class="proc-name"></div>
+    <div id="p-stage" class="proc-stage">Uploading…</div>
+    <ol id="steps" class="steps">
+      <li data-step="upload">Upload</li><li data-step="style">Learn style</li>
+      <li data-step="scan">Scan video</li><li data-step="pick">Pick best</li><li data-step="export">Polish</li>
+    </ol>
+  </div>
+  <div class="film"><div id="film" class="film-track"></div></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const views = ["upload-view", "results-view"];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+// ---- Full-screen processing overlay --------------------------------------
+const SLOTS = 10;
+const STEP_ORDER = ["upload", "style", "scan", "pick", "export"];
+let procStart = 0, slotIdx = 0, seenPreviews = new Set();
+
+function show(v) {
+  if (v === "processing") return openProcessing();
+  closeProcessing();
+  views.forEach((id) => $(id).classList.toggle("hidden", id !== v));
+}
+function openProcessing() {
+  const film = $("film");
+  // Two identical sets of slots so the strip can loop seamlessly
+  film.innerHTML = Array.from({ length: SLOTS * 2 }, () => `<div class="slot"><img alt=""><b></b></div>`).join("");
+  slotIdx = 0; seenPreviews = new Set(); procStart = Date.now();
+  $("p-eta").textContent = "";
+  setStep("upload");
+  const p = $("processing");
+  p.classList.remove("hidden", "leaving");
+}
+function closeProcessing() {
+  const p = $("processing");
+  if (p.classList.contains("hidden")) return;
+  p.classList.add("leaving");
+  setTimeout(() => p.classList.add("hidden"), 500);
+}
+function setStep(step) {
+  const at = STEP_ORDER.indexOf(step);
+  document.querySelectorAll("#steps li").forEach((li) => {
+    const i = STEP_ORDER.indexOf(li.dataset.step);
+    li.classList.toggle("done", i < at);
+    li.classList.toggle("active", i === at);
+  });
+}
+function addPreviews(jobId, previews) {
+  (previews || []).forEach((p) => {
+    if (seenPreviews.has(p.file)) return;
+    seenPreviews.add(p.file);
+    const slots = $("film").children, i = slotIdx++ % SLOTS;
+    [slots[i], slots[i + SLOTS]].forEach((slot) => {
+      const img = slot.querySelector("img");
+      img.onload = () => img.classList.add("on");
+      img.src = `/results/${jobId}/previews/${encodeURIComponent(p.file)}`;
+      slot.querySelector("b").textContent = p.time;
+      slot.classList.remove("fresh"); void slot.offsetWidth; slot.classList.add("fresh");
+    });
+  });
+}
+function fmtSecs(s) {
+  s = Math.max(0, Math.round(s));
+  return s >= 60 ? `${Math.floor(s / 60)} min ${s % 60}s` : `${s}s`;
+}
+
+function setError(msg) {
+  $("error").textContent = msg || "";
+  $("error").classList.toggle("hidden", !msg);
+}
+function setProgress(frac, stage) {
+  frac = Math.max(0, Math.min(1, frac));
+  $("ring-bar").style.strokeDashoffset = String(327 * (1 - frac));
+  $("p-pct").textContent = Math.round(frac * 100) + "%";
+  if (stage) $("p-stage").textContent = stage;
+  const elapsed = (Date.now() - procStart) / 1000;
+  $("p-eta").textContent = frac > 0.08 && frac < 1 && elapsed > 2
+    ? "~" + fmtSecs(elapsed * (1 - frac) / frac) + " left" : "";
+}
+
+// ---- Upload ---------------------------------------------------------------
+const drop = $("drop");
+["dragenter", "dragover"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (ev) => { const f = ev.dataTransfer.files[0]; if (f) start(f); });
+$("file").addEventListener("change", (ev) => { const f = ev.target.files[0]; if (f) start(f); ev.target.value = ""; });
+$("again").addEventListener("click", () => { setError(); show("upload-view"); });
+
+function fmtSize(bytes) {
+  return bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toFixed(2) + " GB" : (bytes / 1024 ** 2).toFixed(0) + " MB";
+}
+
+async function start(file) {
+  setError();
+  $("p-name").textContent = `${file.name} (${fmtSize(file.size)})`;
+  show("processing");
+  setProgress(0, "Checking disk space…");
+
+  // Ask first, so a video that can't fit fails instantly instead of after a long upload
+  try {
+    const r = await fetch("/api/check?size=" + file.size);
+    if (!r.ok) return fail((await r.json()).error || "Upload not possible.");
+  } catch (_) {
+    return fail("Could not reach the app. Is it still running?");
+  }
+
+  setProgress(0, "Uploading…");
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/upload");
+  // Send the raw file (not multipart) so the server can stream it straight to disk
+  xhr.setRequestHeader("Content-Type", "application/octet-stream");
+  xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
+  xhr.setRequestHeader("X-Count", $("count").value);
+  // Upload counts as the first 10% of the ring, analysis the remaining 90%
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) setProgress(0.1 * e.loaded / e.total,
+      `Uploading… ${fmtSize(e.loaded)} of ${fmtSize(e.total)}`);
+  };
+  xhr.onload = () => {
+    let data = {};
+    try { data = JSON.parse(xhr.responseText); } catch (_) {}
+    if (xhr.status !== 200 || !data.job_id) return fail(data.error || `Upload failed (error ${xhr.status}).`);
+    poll(data.job_id);
+  };
+  xhr.onerror = () => fail("The upload was interrupted. Check that the app is still running and that the disk has free space, then try again.");
+  xhr.send(file);
+}
+
+function fail(msg) { setError(msg); show("upload-view"); }
+
+// ---- Poll analysis -------------------------------------------------------
+function poll(jobId) {
+  fetch("/api/status/" + jobId)
+    .then((r) => r.json())
+    .then((job) => {
+      if (job.error && !job.state) return fail(job.error);
+      if (job.state === "error") return fail(job.message);
+      setStep(job.state === "done" ? "done" : (job.stage || "style"));
+      addPreviews(jobId, job.previews);
+      let msg = job.message;
+      if (job.stage === "scan" && job.frames_done) msg += ` · ${job.frames_done} frames scored`;
+      setProgress(0.1 + 0.9 * (job.progress || 0), msg);
+      if (job.state === "done") return setTimeout(() => render(jobId, job), 400);
+      setTimeout(() => poll(jobId), 400);
+    })
+    .catch(() => setTimeout(() => poll(jobId), 1000));
+}
+
+// ---- Results -------------------------------------------------------------
+const PART_LABELS = { style: "Your style", face: "Face", face_sharp: "Face sharpness", eyes: "Eyes open",
+                      sharpness: "Sharpness", exposure: "Lighting", contrast: "Contrast",
+                      color: "Color", composition: "Composition" };
+
+function render(jobId, job) {
+  const v = job.video;
+  $("r-meta").textContent = `${job.filename} · ${v.duration_label} · ${v.width}×${v.height} · `
+    + `${v.frames_scored} frames analyzed in ${fmtSecs(job.elapsed || 0)}`
+    + (job.style_refs ? ` · matched to ${job.style_refs} reference thumbnails` : "");
+  const grid = $("grid"), featured = $("featured");
+  grid.innerHTML = ""; featured.innerHTML = "";
+  if (!job.results.length) return fail("No usable frames were found in this video.");
+  $("more-label").classList.toggle("hidden", job.results.length < 2);
+
+  job.results.forEach((r, i) => {
+    const src = `/results/${jobId}/${encodeURIComponent(r.file)}`;
+    const parts = Object.entries(r.parts)
+      .map(([k, val]) => `<span>${PART_LABELS[k] || k}</span><div class="mini"><div style="width:${val}%"></div></div><span class="val">${val}</span>`).join("");
+    const card = document.createElement("article");
+    card.className = "card reveal" + (i === 0 ? " best" : "");
+    card.style.animationDelay = `${0.15 + i * 0.09}s`;
+    card.innerHTML = `
+      <div class="thumb">
+        <img src="${src}?v=${Date.now()}" alt="Suggested thumbnail at ${esc(r.time_label)}" loading="lazy">
+        <span class="rank">${i === 0 ? "★ Best pick" : "#" + r.rank}</span>
+        <span class="time">${esc(r.time_label)}</span>
+      </div>
+      <div class="body">
+        <div class="score-row">
+          <div class="score-num">${r.score}<small>/100</small></div>
+          <div class="score-bar"><div style="width:${r.score}%"></div></div>
+        </div>
+        <div class="chips">${r.reasons.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}</div>
+        <div class="parts">${parts}</div>
+        <div class="actions">
+          <a class="btn small" href="${src}?download=1" download>${i === 0 ? "Download 1280×720" : "Download"}</a>
+        </div>
+      </div>`;
+    card.querySelector(".thumb").addEventListener("click", () => openLightbox(src));
+    (i === 0 ? featured : grid).appendChild(card);
+  });
+  show("results-view");
+}
+
+// ---- Lightbox ------------------------------------------------------------
+const lb = $("lightbox");
+function openLightbox(src) { lb.querySelector("img").src = src; lb.classList.remove("hidden"); }
+lb.addEventListener("click", () => lb.classList.add("hidden"));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") lb.classList.add("hidden"); });
+</script>
+</body>
+</html>
